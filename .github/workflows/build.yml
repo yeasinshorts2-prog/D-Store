@@ -1,0 +1,62 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          mkdir -p /tmp/proj
+          unzip -q D-Store-project.zip -d /tmp/proj
+          P=$(dirname "$(find /tmp/proj -name pubspec.yaml | head -n 1)")
+          echo "PROJ=$P" >> $GITHUB_ENV
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Generate Android project
+        run: |
+          cd "$PROJ"
+          mkdir -p /tmp/keep && cp -r lib pubspec.yaml /tmp/keep/
+          flutter create --platforms=android --org com.yeasin --project-name dstore .
+          rm -rf lib pubspec.yaml test
+          cp -r /tmp/keep/lib /tmp/keep/pubspec.yaml .
+
+      - name: Configure Android
+        run: |
+          cd "$PROJ"
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i '0,/<application/s//<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"\/>\n    <application/' $M
+          sed -i 's/android:label="[^"]*"/android:label="D Store"/' $M
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/' android/app/build.gradle*
+          mkdir -p ~/.android && cp ci/debug.keystore ~/.android/debug.keystore
+
+      - name: Build APK
+        run: |
+          cd "$PROJ"
+          flutter pub get
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/D-Store.apk"
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: D Store build ${{ github.run_number }}
+          files: D-Store.apk
