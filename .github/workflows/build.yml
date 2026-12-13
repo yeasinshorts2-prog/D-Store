@@ -17,7 +17,9 @@ jobs:
       - name: Unzip project
         run: |
           mkdir -p /tmp/proj
-          unzip -q D-Store-project.zip -d /tmp/proj
+          Z=$(ls -t *.zip 2>/dev/null | head -n 1)
+          if [ -z "$Z" ]; then echo "No zip file found in repo root"; exit 1; fi
+          unzip -q "$Z" -d /tmp/proj
           P=$(dirname "$(find /tmp/proj -name pubspec.yaml | head -n 1)")
           echo "PROJ=$P" >> $GITHUB_ENV
 
@@ -42,7 +44,7 @@ jobs:
         run: |
           cd "$PROJ"
           M=android/app/src/main/AndroidManifest.xml
-          sed -i '0,/<application/s//<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"\/>\n    <application/' $M
+          sed -i '0,/<application/s//<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"\/>\n    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"\/>\n    <application/' $M
           sed -i 's/android:label="[^"]*"/android:label="D Store"/' $M
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/' android/app/build.gradle*
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 37/; s/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 37/' android/app/build.gradle*
